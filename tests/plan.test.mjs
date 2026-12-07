@@ -102,6 +102,52 @@ test("a run crossing the new year is labelled with both years", () => {
   assert.equal(p.label, "Thursday 31 December 2026 – Sunday 3 January 2027");
 });
 
+/* the owner's NYC trip as it sits on the calendar: Saturday 12 to Tuesday 15 December */
+const NYC = [allDay("Days Off - NYC Trip", "2026-12-12", "2026-12-16", { location: "New York" })];
+const keysOf = (p) => p.days.map((d) => d.key);
+
+test("days off straight after the weekend are planned from the Monday before it", () => {
+  const p = plan(NYC, [], "2026-12-07");
+  assert.equal(p.weekendId, "2026-12-12");
+  assert.deepEqual(dates(p), ["2026-12-11", "2026-12-12", "2026-12-13", "2026-12-14", "2026-12-15"]);
+  assert.deepEqual(p.dayOffs.map((d) => d.date), ["2026-12-14", "2026-12-15"]);
+  assert.equal(p.days.find((d) => d.key === "mon").title, "Days Off - NYC Trip");
+  assert.equal(p.label, "Friday 11 – Tuesday 15 December 2026");
+  assert.equal(p.place.slug, "new-york-ny");
+});
+
+test("while the run goes on the board keeps its weekend, and rolls once it ends", () => {
+  for (const today of ["2026-12-14", "2026-12-15"]) {
+    const p = plan(NYC, [], today);
+    assert.equal(p.weekendId, "2026-12-12", today);
+    assert.deepEqual(dates(p), ["2026-12-11", "2026-12-12", "2026-12-13", "2026-12-14", "2026-12-15"], today);
+    assert.equal(p.place.slug, "new-york-ny", today);
+  }
+  const back = plan(NYC, [], "2026-12-16");
+  assert.equal(back.weekendId, "2026-12-19", "back at work on Wednesday: the next weekend");
+  assert.deepEqual(back.dayOffs, []);
+});
+
+test("only a run counts: a gap ends it, and a later day off waits for its own week", () => {
+  const gap = plan([allDay("PTO", "2026-12-15", "2026-12-16")], [], "2026-12-07");
+  assert.deepEqual(gap.dayOffs, [], "Tuesday alone, after a working Monday, is next week's");
+  const p = plan([allDay("Vacation", "2026-12-14", "2026-12-15"), allDay("PTO", "2026-12-16", "2026-12-17")], [], "2026-12-07");
+  assert.deepEqual(p.dayOffs.map((d) => d.date), ["2026-12-14"]);
+  assert.equal(plan([allDay("Day off", "2026-12-14", "2026-12-15")], [], "2026-12-14").weekendId, "2026-12-12",
+    "a Monday holiday is part of the weekend before it");
+});
+
+test("the run stops at Thursday, and never repeats a weekday already on the board", () => {
+  const week = plan([allDay("Vacation", "2026-12-12", "2026-12-19")], [], "2026-12-07");
+  assert.deepEqual(keysOf(week), ["fri", "sat", "sun", "mon", "tue", "wed", "thu"]);
+  /* Monday 7 is a working day, Tuesday 8 off this week and next: the later Tuesday cannot share the key */
+  const p = plan([allDay("PTO", "2026-12-08", "2026-12-09"), allDay("Vacation", "2026-12-14", "2026-12-17")], [], "2026-12-07");
+  assert.deepEqual(p.days.map((d) => d.date), ["2026-12-08", "2026-12-11", "2026-12-12", "2026-12-13", "2026-12-14"]);
+  assert.equal(new Set(keysOf(p)).size, p.days.length);
+  const fri = plan([allDay("Vacation", "2026-12-14", "2026-12-19")], [], "2026-12-18");
+  assert.equal(fri.weekendId, "2026-12-19", "on the Friday the next weekend takes over");
+});
+
 /* ---- places ---- */
 
 test("parsePlace reads addresses, regions and countries", () => {
@@ -158,6 +204,7 @@ test("an event location names the place, once it reads as one", () => {
   assert.deepEqual([p.place.name, p.place.region, p.place.country, p.place.slug], ["Boston", "MA", "USA", "boston-ma"]);
   assert.equal(p.placeSource, "location");
   assert.equal(plan([ev("Fenway Park")]).place, null);
+  assert.equal(plan([ev("Brooklyn")]).place.slug, "new-york-ny", "a lone name the place table knows is not a venue");
 });
 
 test("anything in Montreal is home and ignored", () => {
