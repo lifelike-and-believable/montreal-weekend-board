@@ -139,8 +139,17 @@ urls). Errors are `{code,error}` with 400/401/405.
 ### Detection conventions (`lib/plan.js`)
 
 - The weekend is the next Saturday on or after today; on a Sunday it is
-  yesterday's Saturday.
-- A day off is a Mon-Fri date in [today, today+6] covered by an event that is
+  yesterday's Saturday. While a run of days off from the Monday after a
+  weekend is under way (every day from that Monday to today is off, today
+  being Monday to Thursday), the weekend is still that one: a trip from
+  Saturday to Tuesday keeps its board until Wednesday.
+- The days off planned are those in [today, today+6] (none while such a
+  run is under way), plus the run straight after the weekend: Monday on,
+  each day counting only if the day before did, at most to Thursday, and
+  stopping where a weekday would repeat one already planned (`key` is the
+  weekday). The routine reads the calendar from this week's Monday to next
+  week's Thursday so the app can see all of it.
+- A day off is a Mon-Fri date covered by an event that is
   day-shaped (all-day, `eventType: "outOfOffice"`, `dayOff: true`, or a
   single-day timed event of 6 hours or more) and says so: its title matches
   `DAY_OFF` (day(s) off, off work, pto, time off, vacation, holiday, ooo, out
@@ -150,7 +159,8 @@ urls). Errors are `{code,error}` with 400/401/405.
 - Place evidence, in order of trust: AWAY items (`where` / `place`, a single
   word is fine); an event `location` (street addresses and postal codes are
   dropped, then country, then region; a lone segment such as "Fenway Park"
-  could be a venue and is ignored); and titles shaped like
+  could be a venue and is ignored, unless it is a name the place table in
+  `lib/places.js` knows, such as "New York" or "Brooklyn"); and titles shaped like
   (trip|flight|train|drive|road trip|visit|weekend|stay|vacation|holiday|getaway|hotel|airbnb|travel)
   + (to|in|for) + a Capitalised Name. "Boston trip" is deliberately not read.
   Three-letter all-caps names (airport codes) are rejected. Anything
